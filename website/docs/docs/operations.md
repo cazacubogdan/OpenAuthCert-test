@@ -169,7 +169,9 @@ no ledger entry.
 It accepts base64 of either:
 
 - the **raw 32-byte Ed25519 seed** (what `make keygen` prints), or
-- a **PKCS#8 DER** Ed25519 private key.
+- a **PKCS#8 DER** Ed25519 private key (base64), or
+- the **PKCS#8 PEM** itself, pasted as-is — exactly what `openssl genpkey`
+  prints, armor lines included.
 
 Before signing anything, the workflow derives the public key from the secret and
 compares it to the committed `specs/badge-spec/public.pem`. On mismatch it
