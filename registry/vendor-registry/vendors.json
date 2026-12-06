@@ -6,11 +6,6 @@
       "name": "Acme Cloud Identity",
       "website": "https://id.acme.test",
       "example": true
-    },
-    {
-      "id": "proxmox",
-      "name": "Proxmox Server Solutions GmbH",
-      "website": "https://www.proxmox.com"
     }
   ]
 }
