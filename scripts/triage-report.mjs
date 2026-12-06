@@ -54,7 +54,7 @@ if (!m) {
       out.push("|---|---|---|");
       for (const c of r.checks) {
         out.push(
-          `| ${c.name} | ${c.ok ? "✅ pass" : "❌ **fail**"} | ${c.detail.replace(/\|/g, "\\|")} |`,
+          `| ${c.name} | ${c.ok ? "✅ pass" : "❌ **fail**"} | ${c.detail.replace(/\\/g, "\\\\").replace(/\|/g, "\\|")} |`,
         );
       }
       out.push("");
