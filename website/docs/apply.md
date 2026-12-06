@@ -8,6 +8,41 @@ description: How to apply for an OpenAuthCert badge — criteria, evidence, revi
 Certification is free. The whole process happens in the open, through the public
 repository, so other vendors and deployers can learn from every review.
 
+## Choose your application route
+
+Search the [registry](/registry) and the [vendor directory](https://github.com/openauthcert/OpenAuthCert/blob/main/registry/vendor-registry/vendors.json) before choosing an ID.
+
+| Scenario | Add vendor entry in the same PR? | `submission` | Domain challenge? |
+|---|---|---|---|
+| New vendor applying directly | Yes | `vendor` | Yes |
+| Existing vendor applying directly | No | `vendor` | Yes |
+| Community applying for a new vendor | Yes | `community` | No |
+| Community applying for an existing vendor | No | `community` | No |
+
+Vendor registration identifies the organization; domain verification establishes that the GitHub applicant represents it. Neither proves that a product offers free authentication. All four routes require the same evidence review and Initiative signature.
+
+For a new vendor, choose a unique, stable lowercase ID, preferably a recognizable organization slug. Vendor and application IDs must match `^[a-z0-9][a-z0-9._-]*---
+title: Apply for certification
+description: How to apply for an OpenAuthCert badge — criteria, evidence, review, signing, and how to keep your certification current.
+---
+
+# Apply for an OpenAuthCert badge
+
+Certification is free. The whole process happens in the open, through the public
+repository, so other vendors and deployers can learn from every review.
+
+. Reuse the existing vendor ID for every product and version; do not create a second entry or change existing entries. Release identifiers match `^[A-Za-z0-9][A-Za-z0-9._-]*---
+title: Apply for certification
+description: How to apply for an OpenAuthCert badge — criteria, evidence, review, signing, and how to keep your certification current.
+---
+
+# Apply for an OpenAuthCert badge
+
+Certification is free. The whole process happens in the open, through the public
+repository, so other vendors and deployers can learn from every review.
+
+.
+
 ## 1. Confirm you meet the criteria
 
 Pick the [badge type](/docs/spec#badge-types) you are claiming and make sure the feature is
@@ -43,6 +78,7 @@ include `issued_at` or `expires_at`: the Initiative stamps both at signing.
     "free-saml-support"
   ],
   "status": "pending",
+  "submission": "vendor",
   "evidence_urls": [
     "https://example.com/docs/sso",
     "https://example.com/pricing"
@@ -72,6 +108,31 @@ If your vendor is new to the registry, add its entry to
 `contact` is optional and, if given, must be a published business address the
 vendor wants public — never a personal one. Never set `example: true`; that
 flag marks the registry's fictional documentation entry.
+
+### Community application example
+
+For a hypothetical on-premises product, add `registry/badge-registry/example-vendor/example-product/1.0.0.json`:
+
+```json
+{
+  "spec_version": "2",
+  "vendor": "example-vendor",
+  "application": "example-product",
+  "version": "1.0.0",
+  "badge_types": ["free-ldap-support", "free-oidc-support"],
+  "status": "pending",
+  "submission": "community",
+  "evidence_urls": [
+    "https://example.com/docs/authentication",
+    "https://example.com/pricing"
+  ],
+  "digital_signature": ""
+}
+```
+
+These URLs and IDs are illustrative; replace them with actual public evidence and identifiers. If the vendor is new, append its ID, name and HTTPS website to the existing vendors array in the same PR. If it already exists, leave the directory unchanged. For a direct vendor application, use the same structure with `"submission": "vendor"` and publish the domain challenge described below. An absent submission field defaults to vendor, so declare it explicitly.
+
+The PR may add new badge files and, when needed, append matching new vendor entries to `registry/vendor-registry/vendors.json`. Do not modify or remove existing badge files or vendor entries, or include unrelated files.
 
 Two different kinds of supporting material — don't mix them up:
 

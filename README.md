@@ -120,6 +120,8 @@ Probe output (dated evidence + `probe-state.json`) lives on the **append-only** 
 
 See **[openauthcert.org/apply](https://openauthcert.org/apply)** — the whole flow is a public pull request, validated by CI and signed by the Initiative's maintainers after review.
 
+Choose one of the [four application routes](https://openauthcert.org/apply#choose-your-application-route): new or existing vendor, submitted directly or by the community. New vendors are registered in the same PR; existing vendor IDs are reused. Direct vendor submissions require a domain challenge, while community submissions do not. Both undergo the same evidence review and signing process.
+
 ---
 
 © OpenAuthCert Initiative — advancing open, ethical identity access. Apache-2.0.

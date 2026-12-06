@@ -16,8 +16,7 @@ under CC BY 4.0.
 
 Applications are **not** ordinary PRs — follow the guide at
 [openauthcert.org/apply](https://openauthcert.org/apply). The one rule worth
-repeating: an application PR may **only add** files under `registry/`;
-anything else is refused at signing.
+repeating: an application PR may add new badge JSON files under `registry/badge-registry/` and append matching new vendor entries to `registry/vendor-registry/vendors.json` in the same PR. Existing vendor entries must remain unchanged; existing badge files must not be modified or removed through the application path. Unrelated changes are refused at signing. Both vendor and community submissions register new vendors; only vendor submissions require the domain challenge (subject to documented maintainer exceptions).
 
 ## Questions, reports, disputes
 
