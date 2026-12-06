@@ -1,4 +1,19 @@
+<div align="center">
+
+<img src="website/brand/logo.svg" width="100" alt="OpenAuthCert logo">
+
 # OpenAuthCert
+
+**Open identity. Open standards. Uncompromised trust.**
+
+[![CI](https://github.com/openauthcert/OpenAuthCert/actions/workflows/ci.yml/badge.svg)](https://github.com/openauthcert/OpenAuthCert/actions/workflows/ci.yml)
+[![Registry validation](https://github.com/openauthcert/OpenAuthCert/actions/workflows/validate-badges.yml/badge.svg)](https://github.com/openauthcert/OpenAuthCert/actions/workflows/validate-badges.yml)
+[![Compliance monitoring](https://github.com/openauthcert/OpenAuthCert/actions/workflows/probe-compliance.yml/badge.svg)](https://github.com/openauthcert/OpenAuthCert/actions/workflows/probe-compliance.yml)
+[![License](https://img.shields.io/github/license/openauthcert/OpenAuthCert)](LICENSE)
+
+[Website](https://openauthcert.org) · [Apply for certification](https://openauthcert.org/apply) · [OACI](https://github.com/openauthcert) · [Sponsor](https://github.com/sponsors/openauthcert)
+
+</div>
 
 **Signed, verifiable certifications that identity essentials — LDAP, OIDC, SAML — stay free and out from behind enterprise paywalls.**
 
