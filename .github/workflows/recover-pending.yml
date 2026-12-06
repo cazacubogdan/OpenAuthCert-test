@@ -162,10 +162,22 @@ jobs:
           '
           git add registry/review-ledger.jsonl
 
-          git config user.name "oac-bot"
-          git config user.email "bot@openauthcert.org"
-          git commit -m "Certify badge (recovery of application PR #$APPLICATION_PR)"
-          git push -u origin "$branch"
+          # Publish the branch with a GitHub-signed (Verified) commit via the
+          # API; fall back to a plain push if the API refuses, so the
+          # pipeline never stalls on a cosmetic.
+          MAIN_SHA=$(git rev-parse origin/main)
+          PUBLISH_FILES="$(git diff --name-only --cached)"
+          if gh api "repos/${{ github.repository }}/git/refs" -f ref="refs/heads/$branch" -f sha="$MAIN_SHA" >/dev/null 2>&1 \
+             && REPO="${{ github.repository }}" BRANCH="$branch" EXPECTED_OID="$MAIN_SHA" \
+                MESSAGE="Certify badge (recovery of application PR #$APPLICATION_PR)" FILES="$PUBLISH_FILES" node scripts/commit-via-api.mjs; then
+            echo "published $branch via the API (verified commit)"
+          else
+            echo "::warning::API publish failed; pushing a plain (unverified) commit instead"
+            git config user.name "oac-bot"
+            git config user.email "bot@openauthcert.org"
+            git commit -m "Certify badge (recovery of application PR #$APPLICATION_PR)"
+            git push -u origin "$branch"
+          fi
           {
             echo "Recovery certification of \`$BADGE_PATH\`, which reached main as a pending, unsigned badge when its application PR was merged prematurely. Reviewed and approved by the maintainer who dispatched this run."
             echo

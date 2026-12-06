@@ -219,8 +219,24 @@ jobs:
             fs.appendFileSync("registry/review-ledger.jsonl", JSON.stringify(entry) + "\n");
           '
           git add registry/review-ledger.jsonl
-          git commit -m "Auto-revoke badges failing compliance" || { echo "nothing to revoke"; exit 0; }
-          git push -u origin "auto-revoke/${{ github.run_id }}"
+          branch="auto-revoke/${{ github.run_id }}"
+          PUBLISH_FILES="$(git diff --name-only --cached)"
+          if [ -z "$PUBLISH_FILES" ]; then
+            echo "nothing to revoke"; exit 0
+          fi
+          # Publish the branch with a GitHub-signed (Verified) commit via the
+          # API; fall back to a plain push if the API refuses, so the
+          # pipeline never stalls on a cosmetic.
+          MAIN_SHA=$(git rev-parse origin/main)
+          if gh api "repos/${{ github.repository }}/git/refs" -f ref="refs/heads/$branch" -f sha="$MAIN_SHA" >/dev/null 2>&1 \
+             && REPO="${{ github.repository }}" BRANCH="$branch" EXPECTED_OID="$MAIN_SHA" \
+                MESSAGE="Auto-revoke badges failing compliance" FILES="$PUBLISH_FILES" node scripts/commit-via-api.mjs; then
+            echo "published $branch via the API (verified commit)"
+          else
+            echo "::warning::API publish failed; pushing a plain (unverified) commit instead"
+            git commit -m "Auto-revoke badges failing compliance"
+            git push -u origin "$branch"
+          fi
           {
             echo "The nightly compliance probe found these badges non-compliant for 7 consecutive runs. They have been re-signed as revoked."
             echo
