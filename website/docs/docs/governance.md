@@ -82,15 +82,22 @@ opened the application PR. No email addresses are collected or published.
 1. **Application** — the vendor opens a PR with the badge JSON and evidence
    ([apply](/apply)).
 2. **Validation** — CI checks the registry path, the schema and, once present, the
-   signature on every PR.
+   signature on every PR. The required `registry-gate` check stays red on every
+   PR that adds or modifies an unsigned badge, so an application can never be
+   merged directly — only the signed certification PR passes the gate.
 3. **Review** — the maintainer verifies the evidence against the published
    [review criteria](/docs/review-criteria) and discusses publicly on the PR.
-4. **Signing** — on approval, the maintainer triggers the `sign-badge` workflow, which
-   signs the canonical payload with the Initiative's Ed25519 key inside GitHub
-   Actions. The key lives only in the repository's secret store; it is never
-   downloaded, and vendors never sign.
-5. **Publication** — the signed badge lands on `main` through an auto-merging PR;
-   the site and the registry redeploy automatically.
+4. **Signing** — on approval, the maintainer dispatches the `sign-badge` workflow
+   with the application PR number and the exact head commit they reviewed; a push
+   after review makes the run refuse. The run waits for approval of the gated
+   `OpenAuthCert-signing` environment, re-runs the domain challenge, and signs the
+   canonical payload with the Initiative's Ed25519 key inside GitHub Actions. The
+   key lives only in the environment's secret store; it is never downloaded, and
+   vendors never sign.
+5. **Publication** — the signed badge lands on `main` through an auto-merging
+   certification PR; the application PR is closed automatically after that merge,
+   and the site and the registry redeploy. The step-by-step runbook is
+   [maintainer operations](/docs/operations).
 
 ## Staying certified
 

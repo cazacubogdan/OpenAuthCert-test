@@ -22,13 +22,16 @@ influence over reviews).
 
 ## How to donate
 
-Donations will run through **GitHub Sponsors** — the same place everything else
-in this project lives, so this site still collects nothing itself (see
-[privacy](/privacy)). Enrollment of the `openauthcert` organization in GitHub
-Sponsors is in progress. **Until it completes there is no way to donate** — and
-anyone collecting money in the Initiative's name is not the Initiative.
+Donations run through **GitHub Sponsors** — the same place everything else in
+this project lives, so this site still collects nothing itself (see
+[privacy](/privacy)). One-time and monthly sponsorships both help:
+
+<iframe src="https://github.com/sponsors/openauthcert/button" title="Sponsor openauthcert" height="32" width="114" style="border: 0; border-radius: 6px;"></iframe>
+
+[Sponsor on GitHub](https://github.com/sponsors/openauthcert)
 
 ::: tip Transparency
-When donations open, income and spending will be summarized in a `FINANCES.md`
-in the repository, next to the rest of the project's public record.
+Income and spending are summarized in a `FINANCES.md` in the repository, next
+to the rest of the project's public record, starting with the first donation
+received.
 :::

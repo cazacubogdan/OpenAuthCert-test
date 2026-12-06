@@ -18,7 +18,10 @@ data.
   the signing run, or the automation id with its run URL in `note`),
   `pr`, `head_sha`, optional `note`.
 - `evidence/` — empty on `main`; the nightly probe's dated evidence lives on
-  the append-only `evidence-data` branch.
+  the append-only `evidence-data` branch. Evidence lives ONLY there: a PR
+  from the `evidence-data` branch must never be merged into `main` (the
+  `registry-gate` check flags registry changes that did not come through the
+  signing workflows).
 
 ## License
 

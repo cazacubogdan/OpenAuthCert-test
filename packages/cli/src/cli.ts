@@ -20,6 +20,7 @@
  *                                           nightly probe record is clean and
  *                                           whose expiry is inside the window.
  *
+ * `--seed-b64` takes a raw 32-byte Ed25519 seed or PKCS#8 DER, base64.
  * `--seed-b64` and `--pub` accept a literal value, a bare path to an existing
  * file, or `@path`.
  */
@@ -29,7 +30,7 @@ import { join } from "node:path";
 import {
   findDuplicateJsonKey,
   generateKeyPair,
-  privateKeyFromSeedB64,
+  privateKeyFromB64,
   publicKeyFromPem,
   signBadge,
   verifyBadge,
@@ -67,6 +68,7 @@ Commands:
                                           nightly probe record is clean and
                                           whose expiry is inside the window.
 
+\`--seed-b64\` takes a raw 32-byte Ed25519 seed or PKCS#8 DER, base64.
 \`--seed-b64\` and \`--pub\` accept a literal value, a bare path to an
 existing file, or \`@path\`.`;
 
@@ -140,7 +142,7 @@ function cmdSign(positionals: string[], values: Record<string, unknown>): void {
   // Validate the body with a placeholder signature; the real one is set below.
   const errors = schemaErrors({ ...badge, digital_signature: "AA==" });
   if (errors.length) fail(`badge fails schema:\n  ${errors.join("\n  ")}`);
-  const priv = privateKeyFromSeedB64(resolveValue(seed));
+  const priv = privateKeyFromB64(resolveValue(seed));
   badge.digital_signature = signBadge(badge, priv);
   writeBadge(badgePath, badge);
   console.log(`signed ${badgePath} (expires ${badge.expires_at})`);
@@ -214,7 +216,7 @@ function cmdRevoke(positionals: string[], values: Record<string, unknown>): void
     // APPEND — never overwrite the vendor's descriptive note.
     badge.notes = badge.notes ? `${badge.notes} — ${notes}` : notes;
   }
-  const priv = privateKeyFromSeedB64(resolveValue(seed));
+  const priv = privateKeyFromB64(resolveValue(seed));
   badge.digital_signature = signBadge(badge, priv);
   writeBadge(badgePath, badge);
   console.log(`revoked ${badgePath}`);
@@ -302,7 +304,7 @@ function cmdRenew(values: Record<string, unknown>): void {
 
   const seed = values["seed-b64"];
   if (typeof seed !== "string") fail("renew requires --seed-b64 <value|@file>");
-  const priv = privateKeyFromSeedB64(resolveValue(seed));
+  const priv = privateKeyFromB64(resolveValue(seed));
 
   for (const c of candidates) {
     const badge = readBadge(c.file);

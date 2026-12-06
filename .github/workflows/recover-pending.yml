@@ -1,0 +1,181 @@
+name: recover-pending
+
+# Recovery path for a pending application that was merged to main prematurely
+# (before the registry-gate check existed, or via an admin bypass). The badge
+# then sits on main as status "pending" with an empty signature — invisible to
+# sign-badge, which only certifies files ADDED by an open application PR.
+#
+# A maintainer runs this with the badge path and the ORIGINAL application PR
+# number (provenance for the ledger). The workflow re-checks everything the
+# normal signing path checks — the badge really is pending and unsigned on
+# main, and the vendor's domain still vouches for the original applicant —
+# then certifies, signs, and opens the same kind of auto-merging
+# certification PR that sign-badge opens.
+#
+# Conventions shared with sign-badge: the job is bound to the gated signing
+# environment (required reviewers = human approval per run); untrusted inputs
+# reach the shell ONLY via env; the seed is written umask-077 and removed by
+# a trap; OAC_BOT_TOKEN is required so the PR gets CI and can merge.
+on:
+  workflow_dispatch:
+    inputs:
+      badge_path:
+        description: 'Pending badge on main (registry/badge-registry/<vendor>/<application>/<version>.json)'
+        required: true
+      application_pr:
+        description: 'Number of the ORIGINAL application PR (provenance for the review ledger)'
+        required: true
+      skip_domain_check:
+        description: 'Skip the domain challenge re-run (documented edge cases only, e.g. vendor without a website)'
+        required: false
+        default: 'false'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    # The signing key lives in this environment; required reviewers there make
+    # every signing run wait for an explicit human approval.
+    environment: OpenAuthCert-signing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - name: Build core + CLI
+        run: pnpm --filter @openauthcert/cli... build
+
+      - name: Verify, certify, sign, and open an auto-merging PR
+        env:
+          BADGE_PATH: ${{ github.event.inputs.badge_path }}
+          APPLICATION_PR: ${{ github.event.inputs.application_pr }}
+          SKIP_DOMAIN_CHECK: ${{ github.event.inputs.skip_domain_check }}
+          OAC_PRIVATE_KEY_B64: ${{ secrets.OAC_PRIVATE_KEY_B64 }}
+          BOT_TOKEN_SET: ${{ secrets.OAC_BOT_TOKEN != '' }}
+          GH_TOKEN: ${{ secrets.OAC_BOT_TOKEN || github.token }}
+        run: |
+          trap 'rm -f "$RUNNER_TEMP/seed.b64"' EXIT
+          if ! printf '%s' "$BADGE_PATH" | grep -Eq '^registry/badge-registry/[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*\.json$'; then
+            echo "::error::badge_path does not match the registry layout"; exit 1
+          fi
+          if ! printf '%s' "$APPLICATION_PR" | grep -Eq '^[0-9]+$'; then
+            echo "::error::application_pr must be numeric"; exit 1
+          fi
+          if [ -z "$OAC_PRIVATE_KEY_B64" ]; then
+            echo "::error::OAC_PRIVATE_KEY_B64 secret is not configured"; exit 1
+          fi
+          if [ "$BOT_TOKEN_SET" != "true" ]; then
+            echo "::error::OAC_BOT_TOKEN is not configured — a PR opened with github.token never gets CI, so required checks would never report and the recovery PR could not merge"; exit 1
+          fi
+          if [ ! -f "$BADGE_PATH" ] || [ -L "$BADGE_PATH" ]; then
+            echo "::error::badge file not found on main (or not a regular file): $BADGE_PATH"; exit 1
+          fi
+
+          # This path is ONLY for the premature-merge accident: the badge must
+          # sit on main as pending and unsigned. Anything else goes through
+          # sign-badge / revoke-on-fail / rotate-key.
+          BADGE_FILE="$BADGE_PATH" node -e '
+            const fs = require("fs");
+            const b = JSON.parse(fs.readFileSync(process.env.BADGE_FILE, "utf8"));
+            if (b.status !== "pending") {
+              console.error(`::error::refusing ${process.env.BADGE_FILE}: status is "${b.status}", recovery only certifies pending badges`);
+              process.exit(1);
+            }
+            if (b.digital_signature) {
+              console.error(`::error::refusing ${process.env.BADGE_FILE}: digital_signature is not empty — this is not a prematurely merged application`);
+              process.exit(1);
+            }
+            console.log(`${process.env.BADGE_FILE}: pending and unsigned on main — eligible for recovery`);
+          '
+
+          # Re-run the domain challenge exactly like sign-badge does, with
+          # main's vendors.json authoritative. The original applicant's login
+          # comes from the application PR; community submissions skip the
+          # challenge inside the script, as always.
+          if [ "$SKIP_DOMAIN_CHECK" = "true" ]; then
+            echo "::warning::domain challenge SKIPPED by maintainer input — document the reason on PR #$APPLICATION_PR"
+          else
+            PR_AUTHOR="$(gh api "repos/${{ github.repository }}/pulls/$APPLICATION_PR" --jq .user.login)"
+            ADDED_FILES="$BADGE_PATH" \
+            PR_AUTHOR="$PR_AUTHOR" \
+            BADGE_ROOT="." \
+            BASE_VENDORS_FILE="registry/vendor-registry/vendors.json" \
+              node scripts/verify-vendor-domain.mjs
+          fi
+
+          branch="certify/recover-${{ github.run_id }}"
+          git checkout -B "$branch"
+
+          ( umask 077; printf '%s' "$OAC_PRIVATE_KEY_B64" > "$RUNNER_TEMP/seed.b64" )
+          now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          # The same certify rewrite sign-badge uses. The path reaches node
+          # ONLY via env — inputs are untrusted.
+          BADGE_FILE="$BADGE_PATH" NOW_ISO="$now" node -e '
+            const fs = require("fs");
+            const path = process.env.BADGE_FILE;
+            const b = JSON.parse(fs.readFileSync(path, "utf8"));
+            if (b.status !== "pending") {
+              console.error(`refusing ${path}: status is "${b.status}", only pending applications are certified`);
+              process.exit(1);
+            }
+            b.status = "certified";
+            b.spec_version = "2";
+            b.issued_at = process.env.NOW_ISO;
+            delete b.expires_at;
+            // Never let an applicant-supplied revocation timestamp ride
+            // along onto a certified badge.
+            delete b.revoked_at;
+            b.digital_signature = "";
+            fs.writeFileSync(path, JSON.stringify(b, null, 2) + "\n");
+          '
+          node packages/cli/dist/cli.js sign "$BADGE_PATH" \
+            --seed-b64 "@$RUNNER_TEMP/seed.b64" --ttl-months 12
+          git add "$BADGE_PATH"
+
+          node packages/cli/dist/cli.js validate --pub specs/badge-spec/public.pem
+
+          # Ledger entry: the recovery is a certification decision, attributed
+          # to the dispatching maintainer with the original PR for provenance.
+          REVIEWER="${{ github.actor }}" \
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+          node -e '
+            const fs = require("fs");
+            const slug = process.env.BADGE_PATH.replace(/^registry\/badge-registry\//, "").replace(/\.json$/, "");
+            const entry = {
+              ts: new Date().toISOString().slice(0, 19) + "Z",
+              action: "certified",
+              slugs: [slug],
+              reviewed_by: process.env.REVIEWER,
+              pr: Number(process.env.APPLICATION_PR),
+              head_sha: null,
+              note: `recovery of prematurely merged pending application PR #${process.env.APPLICATION_PR}; run ${process.env.RUN_URL}`,
+            };
+            fs.appendFileSync("registry/review-ledger.jsonl", JSON.stringify(entry) + "\n");
+          '
+          git add registry/review-ledger.jsonl
+
+          git config user.name "oac-bot"
+          git config user.email "bot@openauthcert.org"
+          git commit -m "Certify badge (recovery of application PR #$APPLICATION_PR)"
+          git push -u origin "$branch"
+          {
+            echo "Recovery certification of \`$BADGE_PATH\`, which reached main as a pending, unsigned badge when its application PR was merged prematurely. Reviewed and approved by the maintainer who dispatched this run."
+            echo
+            echo "This PR auto-merges once required checks pass. The application PR is closed automatically once this merges."
+            echo
+            echo "Application: #$APPLICATION_PR"
+          } > "$RUNNER_TEMP/pr-body.md"
+          pr_url=$(gh pr create --base main --head "$branch" \
+            --title "Certify (recovery): application PR #$APPLICATION_PR" \
+            --body-file "$RUNNER_TEMP/pr-body.md")
+          echo "opened $pr_url"
+          gh pr merge --auto --squash "$pr_url" \
+            || echo "::warning::could not enable auto-merge (is 'Allow auto-merge' enabled?); PR left open"

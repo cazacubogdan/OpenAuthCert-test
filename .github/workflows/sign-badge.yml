@@ -85,7 +85,7 @@ jobs:
           git fetch origin "pull/$PR_NUMBER/head:application"
           actual="$(git rev-parse application)"
           if [ "$actual" != "$HEAD_SHA" ]; then
-            echo "::error::PR #$PR_NUMBER head is $actual, not the reviewed $HEAD_SHA — re-review before signing"; exit 1
+            echo "::error::PR #$PR_NUMBER head is $actual, not the reviewed $HEAD_SHA. The PR was pushed to after the content at $HEAD_SHA was reviewed (or the wrong SHA was pasted). Get the authoritative head SHA with: gh api repos/${{ github.repository }}/pulls/$PR_NUMBER --jq .head.sha — or copy the latest commit id from the PR page's Commits tab. A push after review means the CURRENT content has not been reviewed: re-review the PR as it stands NOW, then dispatch this workflow again with the new head SHA."; exit 1
           fi
 
           # Applications may only ADD badge files; edits to existing badges
@@ -221,7 +221,9 @@ jobs:
           # Lives in Git next to the badges -> every certification is traceable
           # to a named maintainer without publishing anything extra on the site.
           FILES_LIST="$(printf '%s\n' "${FILES[@]}")" \
-          REVIEWER="${{ github.actor }}" node -e '
+          REVIEWER="${{ github.actor }}" \
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+          node -e '
             const fs = require("fs");
             const slugs = process.env.FILES_LIST.trim().split("\n")
               .map((f) => f.replace(/^registry\/badge-registry\//, "").replace(/\.json$/, ""));
@@ -232,6 +234,7 @@ jobs:
               reviewed_by: process.env.REVIEWER,
               pr: Number(process.env.PR_NUMBER),
               head_sha: process.env.HEAD_SHA,
+              note: `signing run ${process.env.RUN_URL}`,
             };
             fs.appendFileSync("registry/review-ledger.jsonl", JSON.stringify(entry) + "\n");
           '
@@ -247,7 +250,13 @@ jobs:
             echo "Signed badge files:"
             for f in "${FILES[@]}"; do echo "- \`$f\`"; done
             echo
-            echo "This PR auto-merges once required checks pass. Closes #$PR_NUMBER."
+            # "Closes #N" is NOT used on purpose: GitHub closing keywords only
+            # close issues, never pull requests. The close-application workflow
+            # reads the machine-readable line below and closes the application
+            # PR when this certification PR merges.
+            echo "This PR auto-merges once required checks pass. The application PR is closed automatically once this merges."
+            echo
+            echo "Application: #$PR_NUMBER"
           } > "$RUNNER_TEMP/pr-body.md"
           pr_url=$(gh pr create --base main --head "$branch" \
             --title "Certify: application PR #$PR_NUMBER" \

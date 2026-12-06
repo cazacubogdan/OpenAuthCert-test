@@ -1,4 +1,4 @@
 # Shows the "Sponsor" button on the repository.
-# OWNER ACTION: enroll the openauthcert organization in GitHub Sponsors
-# (github.com/sponsors) for the button and /donate page link to go live.
+# The openauthcert organization is enrolled in GitHub Sponsors
+# (github.com/sponsors/openauthcert); the button and /donate page are live.
 github: [openauthcert]

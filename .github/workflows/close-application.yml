@@ -1,0 +1,57 @@
+name: close-application
+
+# GitHub closing keywords ("Closes #N") only close ISSUES — a merged PR never
+# closes another PULL REQUEST that way, so certification PRs used to leave
+# their application PRs dangling open. This workflow does the closing
+# reliably: when a certification PR (head branch certify/*) merges, it reads
+# the machine-readable "Application: #<n>" line that sign-badge and
+# recover-pending put in the PR body, and closes that application PR with a
+# comment linking the certification.
+#
+# Safety: runs only for MERGED PRs whose head branch lives in THIS repo (all
+# certify/* branches do — fork branches never qualify); the body is parsed in
+# an env-only shell step and reduced to digits; and it only ever closes a PR
+# that is currently OPEN and NOT merged. Closing needs no CI, so the default
+# github.token suffices.
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  close-application:
+    runs-on: ubuntu-latest
+    if: >-
+      github.event.pull_request.merged == true &&
+      startsWith(github.event.pull_request.head.ref, 'certify/') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - name: Close the application PR named in the certification PR body
+        env:
+          # The body is untrusted data: env-only, never shell-interpolated.
+          CERT_PR_BODY: ${{ github.event.pull_request.body }}
+          CERT_PR_URL: ${{ github.event.pull_request.html_url }}
+          CERT_PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          app_pr="$(printf '%s\n' "$CERT_PR_BODY" | grep -Eom1 '^Application: #[0-9]+' | grep -Eo '[0-9]+' || true)"
+          if [ -z "$app_pr" ]; then
+            echo "no 'Application: #<n>' line in the merged certify/* PR body — nothing to close"
+            exit 0
+          fi
+          if [ "$app_pr" = "$CERT_PR_NUMBER" ]; then
+            echo "application number equals the certification PR itself — nothing to close"
+            exit 0
+          fi
+          state="$(gh api "repos/$REPO/pulls/$app_pr" --jq '[.state, (.merged|tostring)] | join(" ")' || true)"
+          if [ "$state" != "open false" ]; then
+            echo "application PR #$app_pr is not an open, unmerged PR (state: ${state:-not found}) — leaving it alone"
+            exit 0
+          fi
+          gh api --method POST "repos/$REPO/issues/$app_pr/comments" \
+            -f body="The certification for this application has merged via $CERT_PR_URL — the signed badge is now on \`main\`. Closing this application PR (its content was signed and merged through the certification PR, so the application itself is never merged directly)."
+          gh api --method PATCH "repos/$REPO/pulls/$app_pr" -f state=closed
+          echo "closed application PR #$app_pr (certification: $CERT_PR_URL)"

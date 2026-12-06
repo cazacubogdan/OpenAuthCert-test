@@ -118,9 +118,12 @@ tracking.
 
 ## Operations & source
 
+- **[Maintainer operations](/docs/operations)** — the signing runbook: review →
+  dispatch → environment approval → certification PR, recovery paths and
+  troubleshooting.
 - The repository: [github.com/openauthcert/openauthcert](https://github.com/openauthcert/openauthcert)
-  — monorepo layout, CLI (`oac`), workflows and the operations runbook are in the
-  README.
+  — monorepo layout, CLI (`oac`), workflows and the secrets/rotation runbook are
+  in the README.
 - Probe evidence (dated, public): the
   [`evidence-data` branch](https://github.com/openauthcert/openauthcert/tree/evidence-data/registry/evidence).
 - Key rotation log: [`specs/badge-spec/key-history.json`](https://github.com/openauthcert/openauthcert/blob/main/specs/badge-spec/key-history.json).
