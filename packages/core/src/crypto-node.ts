@@ -58,14 +58,39 @@ const STRICT_B64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}
  */
 export function privateKeyFromB64(value: string): KeyObject {
   const trimmed = value.trim();
-  if (trimmed.length === 0 || !STRICT_B64.test(trimmed)) {
+  // The PKCS8 PEM itself — what `openssl genpkey` prints — is accepted
+  // as-is: secrets are routinely pasted with the armor still on (this is
+  // exactly how a production signing run once failed).
+  if (trimmed.includes("-----BEGIN")) {
+    if (!trimmed.includes("-----BEGIN PRIVATE KEY-----")) {
+      throw new Error(
+        'unsupported PEM type — only an unencrypted PKCS8 "PRIVATE KEY" block is accepted',
+      );
+    }
+    let pemKey: KeyObject;
+    try {
+      pemKey = createPrivateKey({ key: trimmed, format: "pem" });
+    } catch {
+      throw new Error("invalid PKCS8 PEM private key");
+    }
+    if (pemKey.asymmetricKeyType !== "ed25519") {
+      throw new Error(
+        `PKCS8 private key algorithm is "${pemKey.asymmetricKeyType}" — only ed25519 is supported`,
+      );
+    }
+    return pemKey;
+  }
+  // Base64 often arrives wrapped across lines; internal whitespace carries
+  // no ambiguity, so compact it before the strict shape check.
+  const compact = trimmed.replace(/\s+/g, "");
+  if (compact.length === 0 || !STRICT_B64.test(compact)) {
     throw new Error(
-      "private key is not valid base64 (expected the base64 of a raw 32-byte Ed25519 seed or of a PKCS8 DER Ed25519 key)",
+      "private key is not valid base64 (expected the base64 of a raw 32-byte Ed25519 seed or of a PKCS8 DER Ed25519 key, or the PKCS8 PEM itself)",
     );
   }
-  const decoded = Buffer.from(trimmed, "base64");
+  const decoded = Buffer.from(compact, "base64");
   if (decoded.length === 32) {
-    return privateKeyFromSeedB64(trimmed);
+    return privateKeyFromSeedB64(compact);
   }
   // Not a raw seed — let the DER parser decide whether this is PKCS8. Never
   // guess from the length and never slice bytes out of the blob.

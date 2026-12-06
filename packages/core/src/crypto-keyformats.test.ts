@@ -163,3 +163,44 @@ describe("publicPemMatchesPrivate", () => {
     expect(publicPemMatchesPrivate(respelled, priv)).toBe(true);
   });
 });
+
+describe("privateKeyFromB64 accepts pasted PEM and wrapped base64", () => {
+  const { seedB64, publicKeyPem } = generateKeyPair();
+  const priv = privateKeyFromSeedB64(seedB64);
+  const pem = priv.export({ format: "pem", type: "pkcs8" }).toString();
+  const badge = {
+    spec_version: "2",
+    vendor: "v",
+    application: "a",
+    version: "1",
+    badge_types: ["free-sso-idp"],
+    status: "certified",
+    issued_at: "2026-12-01T00:00:00Z",
+    expires_at: "2027-12-01T00:00:00Z",
+    digital_signature: "",
+  } as Badge;
+
+  it("accepts the PKCS8 PEM itself, with identical signatures", () => {
+    const fromPem = privateKeyFromB64(pem);
+    expect(signBadge(badge, fromPem)).toBe(signBadge(badge, priv));
+    expect(publicPemMatchesPrivate(publicKeyPem, fromPem)).toBe(true);
+  });
+
+  it("accepts CRLF line endings in the PEM", () => {
+    const crlf = pem.replace(/\n/g, "\r\n");
+    expect(signBadge(badge, privateKeyFromB64(crlf))).toBe(signBadge(badge, priv));
+  });
+
+  it("rejects non-PKCS8 PEM blocks by type", () => {
+    const openssh = "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----";
+    expect(() => privateKeyFromB64(openssh)).toThrow(/unsupported PEM type/);
+    const encrypted = "-----BEGIN ENCRYPTED PRIVATE KEY-----\nAAAA\n-----END ENCRYPTED PRIVATE KEY-----";
+    expect(() => privateKeyFromB64(encrypted)).toThrow(/unsupported PEM type/);
+  });
+
+  it("accepts base64 wrapped across lines", () => {
+    const der64 = priv.export({ format: "der", type: "pkcs8" }).toString("base64");
+    const wrapped = der64.slice(0, 32) + "\n" + der64.slice(32);
+    expect(signBadge(badge, privateKeyFromB64(wrapped))).toBe(signBadge(badge, priv));
+  });
+});
