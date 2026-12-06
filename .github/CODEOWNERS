@@ -1,0 +1,7 @@
+# Default: everything is reviewed by the maintainer.
+* @cazacubogdan
+
+# Trust-critical surfaces, explicitly:
+/registry/ @cazacubogdan
+/specs/ @cazacubogdan
+/.github/workflows/ @cazacubogdan

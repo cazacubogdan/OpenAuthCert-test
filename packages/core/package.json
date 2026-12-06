@@ -1,0 +1,48 @@
+{
+  "name": "@openauthcert/core",
+  "version": "2.0.0",
+  "description": "Shared canonicalization, Ed25519 crypto, badge types, lifecycle and JSON Schema validation for OpenAuthCert.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/openauthcert/openauthcert.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://openauthcert.org",
+  "bugs": "https://github.com/openauthcert/openauthcert/issues",
+  "engines": {
+    "node": ">=22"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/index.browser.d.ts",
+      "import": "./dist/index.browser.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "scripts": {
+    "embed-schema": "node scripts/embed-schema.mjs",
+    "build": "node scripts/embed-schema.mjs && tsc -b",
+    "test": "node scripts/embed-schema.mjs && vitest run",
+    "coverage": "node scripts/embed-schema.mjs && vitest run --coverage"
+  },
+  "dependencies": {
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

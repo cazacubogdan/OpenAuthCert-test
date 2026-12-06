@@ -1,0 +1,24 @@
+name: "📥 Help with a certification application"
+description: "Stuck preparing the badge JSON, the evidence, the checks block or the PR."
+title: "[application] "
+labels: ["application"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The process itself is documented at https://openauthcert.org/apply — this
+        form is for anything the page doesn't answer. Replies happen right here.
+  - type: input
+    id: product
+    attributes:
+      label: "Vendor / product (if applicable)"
+      placeholder: "my-company/my-product"
+    validations:
+      required: false
+  - type: textarea
+    id: question
+    attributes:
+      label: "Where are you stuck?"
+      description: "Schema errors from CI, what evidence to provide, how to fill `checks`, anything."
+    validations:
+      required: true

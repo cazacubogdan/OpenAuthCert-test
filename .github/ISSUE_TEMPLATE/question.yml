@@ -1,0 +1,17 @@
+name: "❓ General question"
+description: "Anything about the project, the spec, governance or the registry not covered by the FAQ."
+title: "[question] "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Quick answers may already exist: https://openauthcert.org/docs/faq and
+        https://openauthcert.org/docs.
+  - type: textarea
+    id: question
+    attributes:
+      label: "Your question"
+      description: "What are you trying to find out? Links to the page or badge you're asking about help a lot."
+    validations:
+      required: true

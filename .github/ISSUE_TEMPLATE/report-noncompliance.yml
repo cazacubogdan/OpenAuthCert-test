@@ -1,0 +1,39 @@
+name: "🛡️ Report a compliance problem"
+description: "A certified product paywalled a feature, or a badge looks wrong. If the badge declares live endpoints, a bot re-probes them and posts the result here."
+title: "[report] "
+labels: ["compliance-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for keeping the registry honest. This report is public; maintainers
+        verify every confirmed regression and revoke if needed.
+  - type: input
+    id: badge
+    attributes:
+      label: "Badge (vendor/application/version)"
+      description: "Exactly as it appears in the registry, e.g. acme-cloud/cloud-sso/1.0.0"
+      placeholder: "vendor/application/version"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: "What changed?"
+      description: "What did the vendor paywall, remove or break — and since when, if you know."
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: "Evidence"
+      description: "Links: changelog, pricing page, docs diff, screenshots (drag & drop works)."
+    validations:
+      required: false
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: "Checks"
+      options:
+        - label: "I checked the badge's current registry entry and the problem I'm reporting is still visible there."
+          required: true

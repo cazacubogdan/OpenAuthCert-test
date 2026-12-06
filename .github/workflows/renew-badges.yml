@@ -1,0 +1,141 @@
+name: renew-badges
+
+# Probe-backed automatic renewal. A certified badge whose declared `checks`
+# have a clean nightly-probe record is re-signed for another 12 months without
+# human action, from 30 days before its expiry up to 30 days after (grace).
+# Badges without `checks` — nothing the probe can vouch for — still renew via
+# a manual application PR + review. Runs weekly; expiry dates are spread
+# through the year, so each run touches at most a handful of badges.
+on:
+  schedule:
+    - cron: '0 7 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# Two overlapping renew runs could double-sign the same badges.
+concurrency:
+  group: renew
+  cancel-in-progress: false
+
+jobs:
+  renew:
+    runs-on: ubuntu-latest
+    environment: OpenAuthCert-signing
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - name: Build core + CLI
+        run: pnpm --filter @openauthcert/cli... build
+
+      # The probe's failure counters are the evidence that vouches for renewal.
+      - name: Restore probe state
+        run: |
+          mkdir -p registry/evidence
+          # Exit 2 = ref missing (fine: nothing to vouch); anything else is a
+          # network/auth failure and must abort, not pretend there is no
+          # evidence.
+          set +e
+          git ls-remote --exit-code origin evidence-data >/dev/null 2>&1
+          rc=$?
+          set -e
+          if [ "$rc" = "0" ]; then
+            git fetch origin evidence-data
+            git show origin/evidence-data:registry/evidence/probe-state.json > registry/evidence/probe-state.json
+            echo "state_sha=$(git rev-parse origin/evidence-data)" >> "$GITHUB_ENV"
+          elif [ "$rc" = "2" ]; then
+            echo "evidence-data branch not found: nothing to vouch for any renewal"
+            echo '{}' > registry/evidence/probe-state.json
+            echo "state_sha=none" >> "$GITHUB_ENV"
+          else
+            echo "::error::could not query origin for evidence-data (exit $rc) — aborting"
+            exit 1
+          fi
+
+      - name: Renew probe-vouched badges and open an auto-merging PR
+        env:
+          OAC_PRIVATE_KEY_B64: ${{ secrets.OAC_PRIVATE_KEY_B64 }}
+          BOT_TOKEN_SET: ${{ secrets.OAC_BOT_TOKEN != '' }}
+          GH_TOKEN: ${{ secrets.OAC_BOT_TOKEN || github.token }}
+        run: |
+          set -o pipefail
+          trap 'rm -f "$RUNNER_TEMP/seed.b64"' EXIT
+          if [ -z "$OAC_PRIVATE_KEY_B64" ]; then
+            echo "::warning::OAC_PRIVATE_KEY_B64 is not set; skipping automatic renewal"
+            exit 0
+          fi
+          if [ "$BOT_TOKEN_SET" != "true" ]; then
+            echo "::error::OAC_BOT_TOKEN is not configured — a renewal PR opened with github.token never gets CI and cannot merge"; exit 1
+          fi
+          ( umask 077; printf '%s' "$OAC_PRIVATE_KEY_B64" > "$RUNNER_TEMP/seed.b64" )
+
+          branch="renew/${{ github.run_id }}"
+          git checkout -B "$branch" origin/main
+
+          node packages/cli/dist/cli.js renew \
+            --registry registry/badge-registry \
+            --state registry/evidence/probe-state.json \
+            --seed-b64 "@$RUNNER_TEMP/seed.b64" \
+            --window-days 30 --grace-days 30 | tee "$RUNNER_TEMP/renew.log"
+
+          if grep -q "no badges are due" "$RUNNER_TEMP/renew.log"; then
+            echo "nothing to renew this week"
+            exit 0
+          fi
+
+          node packages/cli/dist/cli.js validate --pub specs/badge-spec/public.pem
+
+          # Ledger entry: automated renewals are recorded like human decisions.
+          RENEW_LOG="$RUNNER_TEMP/renew.log" \
+          STATE_SHA="$state_sha" \
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+          node -e '
+            const fs = require("fs");
+            const slugs = [...fs.readFileSync(process.env.RENEW_LOG, "utf8").matchAll(/^renewed\s+(\S+)/gm)].map((m) => m[1]);
+            if (slugs.length === 0) process.exit(0);
+            const entry = {
+              ts: new Date().toISOString().slice(0, 19) + "Z",
+              action: "renewed",
+              slugs,
+              reviewed_by: "renew-automation",
+              pr: null,
+              head_sha: process.env.STATE_SHA === "none" ? null : process.env.STATE_SHA,
+              note: `probe-vouched auto-renewal; probe state commit ${process.env.STATE_SHA}; run ${process.env.RUN_URL}`,
+            };
+            fs.appendFileSync("registry/review-ledger.jsonl", JSON.stringify(entry) + "\n");
+          '
+          git add registry/review-ledger.jsonl
+
+          git add registry/badge-registry
+          git config user.name "oac-bot"
+          git config user.email "bot@openauthcert.org"
+          git commit -m "Auto-renew probe-vouched certifications"
+          git push -u origin "$branch"
+          {
+            echo "Automatic renewal backed by the nightly compliance probe."
+            echo
+            echo "Each badge below declares live \`checks\`, has a clean probe record"
+            echo "(zero consecutive failures, last run passing), and its expiry fell"
+            echo "inside the renewal window (30 days before, 30 days grace after)."
+            echo "Expiry extended by 12 months from the previous expiry; issuance"
+            echo "dates untouched."
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/renew.log"
+            echo '```'
+            echo
+            echo "This PR auto-merges once required checks pass."
+          } > "$RUNNER_TEMP/pr-body.md"
+          pr_url=$(gh pr create --base main --head "$branch" \
+            --title "Auto-renew: probe-vouched certifications" \
+            --body-file "$RUNNER_TEMP/pr-body.md")
+          echo "opened $pr_url"
+          gh pr merge --auto --squash "$pr_url" \
+            || echo "::warning::could not enable auto-merge (is 'Allow auto-merge' enabled?); PR left open"

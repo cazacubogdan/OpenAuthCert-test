@@ -1,0 +1,40 @@
+name: report-triage
+
+# When someone files a compliance report (the "report-noncompliance" issue
+# form), immediately re-probe the reported badge's declared checks and post
+# the live result on the issue — reporters and maintainers start from facts,
+# not guesses. The issue body is untrusted input: it reaches the committed
+# scripts/triage-report.mjs only through an environment variable; no
+# user-influenced text is ever interpolated into shell or inline code.
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  triage:
+    if: contains(github.event.issue.labels.*.name, 'compliance-report')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - name: Build core + CLI
+        run: pnpm --filter @openauthcert/cli... build
+
+      - name: Probe the reported badge and comment
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          COMMENT_PATH="$RUNNER_TEMP/comment.json" node scripts/triage-report.mjs
+          gh api "repos/${{ github.repository }}/issues/$ISSUE_NUMBER/comments" \
+            --method POST --input "$RUNNER_TEMP/comment.json"

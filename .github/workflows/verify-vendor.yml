@@ -1,0 +1,59 @@
+name: verify-vendor
+
+# Domain-control challenge on certification applications: the GitHub account
+# opening the PR must be vouched for by the vendor's own domain, via
+# https://<vendor website host>/.well-known/openauthcert-challenge.txt
+# containing `vendor=<id>` and `github=<PR author>`. A red check here tells
+# reviewers the applicant has NOT proven they represent the vendor.
+#
+# pull_request_target on purpose: the workflow and the checking script always
+# run from the BASE branch, so a fork PR cannot substitute its own copy of
+# either and print itself a green check. Nothing from the PR head is ever
+# EXECUTED — the head contributes only data (the diff file list and its
+# vendors.json, which the script parses as JSON). No secrets are used.
+on:
+  pull_request_target:
+    paths:
+      - 'registry/**'
+
+permissions:
+  contents: read
+
+jobs:
+  domain-challenge:
+    runs-on: ubuntu-latest
+    steps:
+      # Default checkout on pull_request_target = the BASE branch: trusted
+      # script code and the authoritative vendors.json.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+      - name: Verify vendor domain challenge
+        env:
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch origin "pull/$PR_NUMBER/head"
+          if ! git cat-file -e "$HEAD_SHA^{commit}" 2>/dev/null; then
+            echo "::error::PR head $HEAD_SHA not fetchable"; exit 1
+          fi
+          ADDED_FILES="$(git diff --name-only --diff-filter=A "$BASE_SHA...$HEAD_SHA" -- 'registry/badge-registry/**/*.json')"
+          export ADDED_FILES
+          # The added badge JSONs are DATA too: extracted via git show (never
+          # checked out, never executed) so the script can read e.g. the
+          # community-submission flag.
+          export BADGE_ROOT="$RUNNER_TEMP/head-tree"
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            mkdir -p "$BADGE_ROOT/$(dirname "$f")"
+            git show "$HEAD_SHA:$f" > "$BADGE_ROOT/$f"
+          done <<< "$ADDED_FILES"
+          # Head vendors.json is DATA, extracted without checking anything out.
+          HEAD_VENDORS_FILE="$RUNNER_TEMP/head-vendors.json"
+          git show "$HEAD_SHA:registry/vendor-registry/vendors.json" > "$HEAD_VENDORS_FILE" 2>/dev/null \
+            || printf '{"vendors":[]}' > "$HEAD_VENDORS_FILE"
+          export HEAD_VENDORS_FILE
+          export BASE_VENDORS_FILE="registry/vendor-registry/vendors.json"
+          node scripts/verify-vendor-domain.mjs

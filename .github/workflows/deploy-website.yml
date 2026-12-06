@@ -1,0 +1,61 @@
+name: deploy-website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - 'registry/**'
+      - 'specs/**'
+      - 'packages/core/**'
+      - '.github/workflows/deploy-website.yml'
+  # Nightly rebuild so status badges flip to "expired" as certifications lapse,
+  # even when the registry itself hasn't changed.
+  schedule:
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  # Never cancel a deploy mid-flight; queue instead.
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - name: Build core + CLI
+        run: pnpm --filter @openauthcert/cli... build
+      - name: Validate registry before publishing
+        run: node packages/cli/dist/cli.js validate --pub specs/badge-spec/public.pem
+      - name: Build site
+        run: pnpm --filter openauthcert-site build
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
+        with:
+          # First run on a fresh repo: enable Pages with source = Actions.
+          enablement: true
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        with:
+          path: website/docs/.vitepress/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

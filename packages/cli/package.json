@@ -1,0 +1,39 @@
+{
+  "name": "@openauthcert/cli",
+  "version": "2.0.0",
+  "description": "oac \u2014 sign, verify, validate, revoke and probe OpenAuthCert badges.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/openauthcert/openauthcert.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://openauthcert.org",
+  "bugs": "https://github.com/openauthcert/openauthcert/issues",
+  "engines": {
+    "node": ">=22"
+  },
+  "type": "module",
+  "bin": {
+    "oac": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "test": "vitest run",
+    "coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@openauthcert/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

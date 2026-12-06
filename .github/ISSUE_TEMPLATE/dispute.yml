@@ -1,0 +1,50 @@
+name: "⚖️ Dispute a decision"
+description: "A revocation or denial you believe is wrong. Disputes are handled in public, against published evidence."
+title: "[dispute] "
+labels: ["dispute"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Target first response: 14 days. Where the badge declares live endpoints,
+        the probe re-runs in the open. The full process:
+        https://openauthcert.org/docs/governance#disputes-and-appeals
+  - type: input
+    id: badge
+    attributes:
+      label: "Badge (vendor/application/version)"
+      description: "Exactly as it appears in the registry, e.g. acme-cloud/cloud-sso/1.0.0"
+      placeholder: "vendor/application/version"
+    validations:
+      required: true
+  - type: dropdown
+    id: decision
+    attributes:
+      label: "Decision you are disputing"
+      options:
+        - "Revocation"
+        - "Denied application"
+        - "Other (explain below)"
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: "Why the decision is wrong"
+      description: "Point at facts: what the probe or review got wrong, what changed, what was misread."
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: "Evidence URLs"
+      description: "Public https:// links supporting your case (docs, pricing pages, metadata endpoints)."
+    validations:
+      required: false
+  - type: checkboxes
+    id: ack
+    attributes:
+      label: "Acknowledgement"
+      options:
+        - label: "I understand this dispute is public and that your GitHub account is the contact channel — no email is collected."
+          required: true

@@ -1,0 +1,236 @@
+name: probe-compliance
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# Never two probes at once: an overlapping dispatch + jittered nightly would
+# race the evidence fetch→push and lose the loser's evidence.
+concurrency:
+  group: probe-evidence
+  cancel-in-progress: false
+
+jobs:
+  # The nightly probe itself never touches the signing key, so it runs
+  # unattended; only the auto-revoke job below is bound to the gated
+  # environment and waits for a human approval.
+  probe:
+    runs-on: ubuntu-latest
+    outputs:
+      revoke_count: ${{ steps.revokes.outputs.count }}
+      evidence_sha: ${{ steps.publish.outputs.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          # The push to the (ruleset-protected) evidence-data branch must come
+          # from an identity on its bypass list — the owner's PAT, not
+          # github-actions[bot].
+          token: ${{ secrets.OAC_BOT_TOKEN || github.token }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - name: Build core + CLI
+        run: pnpm --filter @openauthcert/cli... build
+
+      # Vendors must not be able to serve compliant content only at a known
+      # probe minute: shift each night's probe by a random 0-40 minutes.
+      - name: Jitter start time
+        if: github.event_name == 'schedule'
+        run: |
+          delay=$(( RANDOM % 2400 ))
+          echo "sleeping ${delay}s of jitter"
+          sleep "$delay"
+
+      # Restore the persistent failure counter from the evidence-data branch.
+      # Distinguish "branch does not exist yet" (bootstrap: start empty) from
+      # "fetch failed" (abort — a transient network error must NEVER silently
+      # wipe every badge's 7-strike history).
+      - name: Restore probe state
+        run: |
+          mkdir -p registry/evidence
+          # ls-remote exits 2 for "ref does not exist" and other codes (128…)
+          # for network/auth failures. Only a genuinely missing branch may
+          # bootstrap: a transient fetch error must NEVER silently wipe every
+          # badge's 7-strike history.
+          set +e
+          git ls-remote --exit-code origin evidence-data >/dev/null 2>&1
+          rc=$?
+          set -e
+          if [ "$rc" = "0" ]; then
+            git fetch origin evidence-data
+            git show origin/evidence-data:registry/evidence/probe-state.json > registry/evidence/probe-state.json
+          elif [ "$rc" = "2" ]; then
+            echo "evidence-data branch not found: bootstrapping empty state"
+            echo '{}' > registry/evidence/probe-state.json
+          else
+            echo "::error::could not query origin for evidence-data (exit $rc) — aborting rather than resetting failure counters"
+            exit 1
+          fi
+
+      - name: Probe live compliance
+        run: |
+          node packages/cli/dist/cli.js probe \
+            --registry registry/badge-registry \
+            --out registry/evidence \
+            --state registry/evidence/probe-state.json \
+            --threshold 7
+
+      - name: Summarize
+        run: |
+          echo "## Nightly compliance probe" >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat registry/evidence/revoke-list.json >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      # Paywall phrasing is a heuristic: a hit never counts a strike, it asks
+      # a human to look. Surface it loudly in the run.
+      - name: Surface paywall flags for human review
+        run: |
+          if grep -rq "flagged for human review" registry/evidence 2>/dev/null; then
+            echo "::warning::the docs check flagged paywall language on at least one badge — review tonight's evidence (flags never auto-strike)"
+            grep -rl "flagged for human review" registry/evidence | sed 's/^/  /'
+          fi
+
+      - name: Count badges at the revocation threshold
+        id: revokes
+        run: |
+          echo "count=$(node -e "process.stdout.write(String(JSON.parse(require('fs').readFileSync('registry/evidence/revoke-list.json','utf8')).length))")" >> "$GITHUB_OUTPUT"
+
+      # APPEND today's evidence on top of the branch history — never force-push.
+      # The dated record of every night is the public audit trail that lets
+      # anyone verify a "7 consecutive failures" revocation claim.
+      - name: Publish evidence + state to evidence-data branch (append-only)
+        id: publish
+        run: |
+          cp -r registry/evidence "$RUNNER_TEMP/evidence-today"
+          # The working-tree evidence is untracked on this branch; drop it or
+          # the checkout below refuses ("untracked files would be overwritten").
+          rm -rf registry/evidence
+          git config user.name "oac-bot"
+          git config user.email "bot@openauthcert.org"
+          if git ls-remote --exit-code origin evidence-data >/dev/null 2>&1; then
+            git fetch origin evidence-data
+            git checkout -B evidence-data origin/evidence-data
+          else
+            git checkout -B evidence-data
+          fi
+          mkdir -p registry/evidence
+          cp -r "$RUNNER_TEMP/evidence-today/." registry/evidence/
+          git add -f registry/evidence
+          git commit -m "evidence: $(date -u +%Y-%m-%dT%H:%M:%SZ)" || echo "no evidence changes"
+          git push -u origin evidence-data
+          # Pin tonight's evidence commit: the gated job reads THIS commit,
+          # so a later write to the branch tip can never change what gets
+          # signed for revocation.
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  # If any badge is at/over the 7-failure threshold and still certified,
+  # re-sign it as revoked and open a PR against main. This job holds the
+  # signing key, so it is bound to the gated environment: its required
+  # reviewers are the human approval that starts every revocation signing.
+  # The list is re-raised every night until a revocation lands (liveness),
+  # and deduped against already-open auto-revoke PRs (no spam).
+  auto-revoke:
+    needs: probe
+    if: needs.probe.outputs.revoke_count != '0'
+    runs-on: ubuntu-latest
+    environment: OpenAuthCert-signing
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - name: Build core + CLI
+        run: pnpm --filter @openauthcert/cli... build
+
+      - name: Open auto-revocation PR
+        env:
+          OAC_PRIVATE_KEY_B64: ${{ secrets.OAC_PRIVATE_KEY_B64 }}
+          EVIDENCE_SHA: ${{ needs.probe.outputs.evidence_sha }}
+          BOT_TOKEN_SET: ${{ secrets.OAC_BOT_TOKEN != '' }}
+          GH_TOKEN: ${{ secrets.OAC_BOT_TOKEN || github.token }}
+        run: |
+          trap 'rm -f "$RUNNER_TEMP/seed.b64"' EXIT
+          if [ -z "$OAC_PRIVATE_KEY_B64" ]; then
+            echo "::warning::revocations pending but OAC_PRIVATE_KEY_B64 is not set; skipping auto-revocation"
+            exit 0
+          fi
+          if [ "$BOT_TOKEN_SET" != "true" ]; then
+            echo "::error::OAC_BOT_TOKEN is not configured — a revocation PR opened with github.token never gets CI and cannot merge"; exit 1
+          fi
+          if ! printf '%s' "$EVIDENCE_SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::missing evidence commit SHA from the probe job"; exit 1
+          fi
+          # Read the revoke list from the EXACT evidence commit the probe job
+          # of this run produced — never the branch tip, which someone could
+          # have written to while this gated job waited for approval.
+          git fetch origin evidence-data
+          git show "$EVIDENCE_SHA:registry/evidence/revoke-list.json" > "$RUNNER_TEMP/revoke-list.json"
+          # Dedup against OUR OWN open auto-revoke PRs only: a fork branch
+          # named auto-revoke/* must not be able to suppress revocations.
+          open_revokes=$(gh api "repos/${{ github.repository }}/pulls?state=open&per_page=100" \
+            --jq '[.[] | select(.head.repo.full_name == "${{ github.repository }}") | select(.head.ref | startswith("auto-revoke/"))] | length')
+          if [ "$open_revokes" != "0" ]; then
+            echo "::warning::an auto-revoke PR is already open and unmerged; not opening another (check why it has not merged)"
+            exit 0
+          fi
+          git fetch origin main
+          git checkout -B "auto-revoke/${{ github.run_id }}" origin/main
+          ( umask 077; printf '%s' "$OAC_PRIVATE_KEY_B64" > "$RUNNER_TEMP/seed.b64" )
+          while IFS= read -r slug; do
+            [ -z "$slug" ] && continue
+            path="registry/badge-registry/$slug.json"
+            node packages/cli/dist/cli.js revoke "$path" \
+              --seed-b64 "@$RUNNER_TEMP/seed.b64" \
+              --notes "Automated revocation: failed the compliance probe on 7 consecutive runs."
+            git add "$path"
+          done < <(node -e "console.log(JSON.parse(require('fs').readFileSync('$RUNNER_TEMP/revoke-list.json','utf8')).join('\n'))")
+          git config user.name "oac-bot"
+          git config user.email "bot@openauthcert.org"
+          # Ledger entry: automated decisions are recorded like human ones,
+          # attributed to the probe with the run and evidence commit to audit.
+          REVOKE_LIST_FILE="$RUNNER_TEMP/revoke-list.json" \
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+          node -e '
+            const fs = require("fs");
+            const slugs = JSON.parse(fs.readFileSync(process.env.REVOKE_LIST_FILE, "utf8"));
+            const entry = {
+              ts: new Date().toISOString().slice(0, 19) + "Z",
+              action: "revoked",
+              slugs,
+              reviewed_by: "probe-automation",
+              pr: null,
+              head_sha: process.env.EVIDENCE_SHA,
+              note: `7 consecutive probe failures; evidence commit ${process.env.EVIDENCE_SHA}; run ${process.env.RUN_URL}; merged by the maintainer who merges this PR`,
+            };
+            fs.appendFileSync("registry/review-ledger.jsonl", JSON.stringify(entry) + "\n");
+          '
+          git add registry/review-ledger.jsonl
+          git commit -m "Auto-revoke badges failing compliance" || { echo "nothing to revoke"; exit 0; }
+          git push -u origin "auto-revoke/${{ github.run_id }}"
+          {
+            echo "The nightly compliance probe found these badges non-compliant for 7 consecutive runs. They have been re-signed as revoked."
+            echo
+            echo "The dated per-night evidence is on the \`evidence-data\` branch (append-only history)."
+            echo
+            echo "**A maintainer reviews and merges this revocation** — it does not auto-merge, by policy: 'revoked' is the registry's most damaging public statement."
+            echo
+            echo '```json'
+            cat "$RUNNER_TEMP/revoke-list.json"
+            echo '```'
+          } > "$RUNNER_TEMP/pr-body.md"
+          pr_url=$(gh pr create --base main --head "auto-revoke/${{ github.run_id }}" \
+            --title "Auto-revoke: badges failing compliance probe" \
+            --body-file "$RUNNER_TEMP/pr-body.md")
+          echo "opened $pr_url — awaiting maintainer review (revocations never auto-merge)"

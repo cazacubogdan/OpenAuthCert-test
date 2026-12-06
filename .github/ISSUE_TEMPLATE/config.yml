@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "🔒 Security issue (private)"
+    url: "https://github.com/openauthcert/openauthcert/security/advisories/new"
+    about: "Vulnerabilities in the tooling, workflows or signing setup — visible only to maintainers until fixed."
+  - name: "📖 Documentation"
+    url: "https://openauthcert.org/docs"
+    about: "Spec, verification guide, governance, trust model — all in one place."
+  - name: "📥 Apply for certification"
+    url: "https://openauthcert.org/apply"
+    about: "Applications are pull requests, not issues — the full walkthrough."

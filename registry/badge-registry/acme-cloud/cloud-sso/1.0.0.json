@@ -1,0 +1,19 @@
+{
+  "id": "c18e1c51-2f90-43aa-a4b9-b80700da1aa4",
+  "vendor": "acme-cloud",
+  "application": "cloud-sso",
+  "version": "1.0.0",
+  "badge_types": [
+    "free-oidc-support",
+    "free-saml-support"
+  ],
+  "status": "certified",
+  "issued_at": "2026-12-04T12:00:00Z",
+  "expires_at": "2027-12-04T12:00:00Z",
+  "evidence_urls": [
+    "https://openauthcert.org/docs/spec"
+  ],
+  "notes": "Example badge used in documentation. acme-cloud is a fictional vendor (.test domains per RFC 6761); this entry demonstrates the format and is not a real certification.",
+  "digital_signature": "A5KPTzmFBjfFvWXZBqDOgGgS0tIsFS7oyTP7g0v4LVVRsD8OL+oLAv2/9jy2zjmidJSn7ccmAel1LjE+4gBFCQ==",
+  "spec_version": "2"
+}
