@@ -20,5 +20,8 @@ See the full guide: https://openauthcert.org/apply
       `https://<your-domain>/.well-known/openauthcert-challenge.txt`
       (`vendor=` and `github=` lines) — **or** this is a community
       submission (`"submission": "community"`, no challenge needed).
+- [ ] I understand the `registry-gate` check stays red on application PRs —
+      maintainers sign after review, and the certification PR is what merges;
+      do not ask for a direct merge.
 - [ ] I understand everything in this PR becomes part of the public
       registry, published under CC BY 4.0.

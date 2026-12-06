@@ -20,7 +20,9 @@ const results = computed(() => searchBadges({ ...query.value, sort: sort.value }
 const paged = computed(() =>
   results.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE),
 )
-const totalBadges = getAllBadges().length
+// Stat excludes entries flagged `example: true` (the fictional acme-cloud
+// documentation entry is not a real certification).
+const totalBadges = getAllBadges().filter((b) => !b.example).length
 
 function onQuery(q) {
   query.value = q

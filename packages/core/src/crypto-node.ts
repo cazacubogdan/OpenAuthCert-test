@@ -1,10 +1,11 @@
 /**
  * Ed25519 signing/verification on Node, over the shared canonicalization.
  *
- * The Initiative's private key is distributed as a raw 32-byte Ed25519 seed,
- * base64-encoded (the `OAC_PRIVATE_KEY_B64` secret). `node:crypto` builds
- * Ed25519 KeyObjects only from PKCS8 (private) / SPKI (public) DER, so the raw
- * seed is wrapped in the fixed RFC 8410 PKCS8 prefix.
+ * The Initiative's private key is distributed base64-encoded (the
+ * `OAC_PRIVATE_KEY_B64` secret) as EITHER a raw 32-byte Ed25519 seed or a
+ * PKCS8 DER Ed25519 key — `privateKeyFromB64` accepts both. `node:crypto`
+ * builds Ed25519 KeyObjects only from PKCS8 (private) / SPKI (public) DER, so
+ * a raw seed is wrapped in the fixed RFC 8410 PKCS8 prefix.
  *
  * Node-only module — never part of the browser bundle.
  */
@@ -35,6 +36,55 @@ export function privateKeyFromSeedB64(seedB64: string): KeyObject {
   return createPrivateKey({ key: der, format: "der", type: "pkcs8" });
 }
 
+// Strict base64 shape: canonical alphabet, 4-character groups, correct
+// padding. `Buffer.from(s, "base64")` silently skips garbage characters, so a
+// mangled secret would otherwise "decode" to some unrelated byte string.
+const STRICT_B64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
+/**
+ * Build an Ed25519 private KeyObject from a base64 value in EITHER supported
+ * representation:
+ *
+ *   - base64 of the raw 32-byte seed (the historical `OAC_PRIVATE_KEY_B64`
+ *     format) — delegates to {@link privateKeyFromSeedB64};
+ *   - base64 of a PKCS8 DER Ed25519 private key (what `openssl genpkey`
+ *     emits) — imported via the DER parser, then required to actually be
+ *     Ed25519.
+ *
+ * Anything else is rejected: non-strict base64, decoded lengths that are
+ * neither 32 bytes nor parseable PKCS8, malformed DER, and PKCS8 keys of any
+ * other algorithm (RSA/EC/X25519/...). Error messages carry lengths and
+ * formats only — never the key material.
+ */
+export function privateKeyFromB64(value: string): KeyObject {
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || !STRICT_B64.test(trimmed)) {
+    throw new Error(
+      "private key is not valid base64 (expected the base64 of a raw 32-byte Ed25519 seed or of a PKCS8 DER Ed25519 key)",
+    );
+  }
+  const decoded = Buffer.from(trimmed, "base64");
+  if (decoded.length === 32) {
+    return privateKeyFromSeedB64(trimmed);
+  }
+  // Not a raw seed — let the DER parser decide whether this is PKCS8. Never
+  // guess from the length and never slice bytes out of the blob.
+  let key: KeyObject;
+  try {
+    key = createPrivateKey({ key: decoded, format: "der", type: "pkcs8" });
+  } catch {
+    throw new Error(
+      `private key is neither a raw 32-byte Ed25519 seed nor valid PKCS8 DER (decoded ${decoded.length} bytes)`,
+    );
+  }
+  if (key.asymmetricKeyType !== "ed25519") {
+    throw new Error(
+      `PKCS8 private key algorithm is "${key.asymmetricKeyType}" — only ed25519 is supported`,
+    );
+  }
+  return key;
+}
+
 /** Load an Ed25519 public KeyObject from an SPKI PEM string. */
 export function publicKeyFromPem(pem: string): KeyObject {
   return createPublicKey({ key: pem, format: "pem", type: "spki" });
@@ -45,6 +95,17 @@ export function publicPemFromPrivate(priv: KeyObject): string {
   return createPublicKey(priv)
     .export({ format: "pem", type: "spki" })
     .toString();
+}
+
+/**
+ * Does the SPKI PEM public key match the given private key? Compares the
+ * CANONICAL representation — both sides exported as SPKI DER bytes — never
+ * PEM text, which can differ in wrapping/whitespace for the same key.
+ */
+export function publicPemMatchesPrivate(pem: string, priv: KeyObject): boolean {
+  const fromPem = publicKeyFromPem(pem).export({ format: "der", type: "spki" });
+  const fromPriv = createPublicKey(priv).export({ format: "der", type: "spki" });
+  return fromPem.equals(fromPriv);
 }
 
 /** Recover the raw 32-byte seed (base64) from a private KeyObject. */

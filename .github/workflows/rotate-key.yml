@@ -73,10 +73,10 @@ jobs:
 
           # The public key is DERIVED from the secret seed — no drift possible.
           node --input-type=module -e "
-            import { privateKeyFromSeedB64, publicPemFromPrivate } from './packages/core/dist/index.js';
+            import { privateKeyFromB64, publicPemFromPrivate } from './packages/core/dist/index.js';
             import { readFileSync, writeFileSync } from 'node:fs';
             const seed = readFileSync(process.env.RUNNER_TEMP + '/seed.b64', 'utf8');
-            writeFileSync('specs/badge-spec/public.pem', publicPemFromPrivate(privateKeyFromSeedB64(seed)));
+            writeFileSync('specs/badge-spec/public.pem', publicPemFromPrivate(privateKeyFromB64(seed)));
             console.log('public.pem derived from the new seed');
           "
           git add specs/badge-spec/public.pem

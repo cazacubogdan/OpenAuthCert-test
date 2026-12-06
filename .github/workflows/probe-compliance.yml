@@ -169,7 +169,9 @@ jobs:
           if [ "$BOT_TOKEN_SET" != "true" ]; then
             echo "::error::OAC_BOT_TOKEN is not configured — a revocation PR opened with github.token never gets CI and cannot merge"; exit 1
           fi
-          if ! printf '%s' "$EVIDENCE_SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+          # Full 40- (SHA-1) or 64-char (SHA-256 object format) ids only;
+          # abbreviated ids stay rejected.
+          if ! printf '%s' "$EVIDENCE_SHA" | grep -Eq '^[0-9a-f]{40}([0-9a-f]{24})?$'; then
             echo "::error::missing evidence commit SHA from the probe job"; exit 1
           fi
           # Read the revoke list from the EXACT evidence commit the probe job

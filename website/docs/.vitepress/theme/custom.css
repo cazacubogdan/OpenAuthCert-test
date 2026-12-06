@@ -143,3 +143,38 @@
 .VPDocAside .aside-curtain {
   display: none;
 }
+
+/* ------------------------------------------------------------------------
+   Full-width layout: doc pages should use the display width.
+   The default theme caps the whole layout at 1440px and doc content at
+   688–784px; the owner wants pages to breathe at 1440/1920 instead.
+   Scoped to the layout chrome + .VPDoc so the HOME hero/features keep
+   their own (intentional) 1152px cap.
+   The shipped rules are Vue-scoped (`.VPDoc ... .content[data-v-x]`,
+   specificity 0,4,0), so overrides double a class to tie specificity;
+   this file is imported after the default theme, so the tie goes to us.
+   ------------------------------------------------------------------------ */
+
+:root {
+  /* Un-cap the 1440px frame around the nav, sidebar and doc column. */
+  --vp-layout-max-width: 100vw;
+}
+
+@media (min-width: 960px) {
+  /* Pages without a sidebar (registry, verify, donate, about, terms…):
+     drop the 992/1104px container and 752/784px content caps. The .VPDoc
+     side padding (32px) stays for comfortable gutters. */
+  .VPDoc:not(.has-sidebar) .container.container {
+    max-width: none;
+  }
+  .VPDoc:not(.has-sidebar) .content.content {
+    max-width: none;
+  }
+
+  /* Sidebar/docs pages: let the prose column use what the viewport offers
+     instead of the 688px cap; the outline aside keeps its fixed 256px lane
+     (flex order 2) so it stays exactly as usable as before. */
+  .VPDoc.has-aside .content-container.content-container {
+    max-width: none;
+  }
+}

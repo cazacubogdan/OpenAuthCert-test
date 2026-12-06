@@ -1,0 +1,54 @@
+name: registry-gate
+
+# The merge gate for the certification lifecycle: every badge file a PR adds
+# or modifies must be "certified" or "revoked" with a signature that verifies
+# against the trust root from the BASE ref (rotation PRs excepted — see
+# scripts/registry-gate.mjs). Application PRs (pending, unsigned) go RED here
+# BY DESIGN: they are signed by the sign-badge workflow, never merged
+# directly. This check is required on main (.github/rulesets/main.json), so
+# it runs on EVERY PR and reports "no registry changes" when nothing under
+# the registry or trust root changed — a required check that never reports
+# would leave the PR unmergeable.
+#
+# pull_request_target on purpose, same reasoning as verify-vendor.yml: the
+# workflow and scripts/registry-gate.mjs always run from the BASE branch, so
+# a fork PR cannot substitute its own copy of either and print itself a green
+# check. Nothing from the PR head is ever EXECUTED — the head is fetched as
+# DATA and the script reads file CONTENT from git objects only. No secrets
+# are used.
+on:
+  pull_request_target:
+
+permissions:
+  contents: read
+
+jobs:
+  registry-gate:
+    runs-on: ubuntu-latest
+    steps:
+      # Default checkout on pull_request_target = the BASE branch: trusted
+      # workflow/script code and the authoritative trust root.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the gate diffs base...head, so it needs the merge base
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - name: Build core
+        run: pnpm --filter @openauthcert/core build
+      - name: Gate registry changes
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # The PR head enters this job as git DATA only — never checked out,
+          # never executed.
+          git fetch origin "pull/$PR_NUMBER/head"
+          if ! git cat-file -e "$HEAD_SHA^{commit}" 2>/dev/null; then
+            echo "::error::PR head $HEAD_SHA not fetchable"; exit 1
+          fi
+          node scripts/registry-gate.mjs

@@ -44,6 +44,13 @@ const year = new Date().getFullYear()
           <li><a :href="withBase('/privacy')">Privacy</a></li>
           <li><a :href="withBase('/contact')">Contact</a></li>
           <li><a :href="GITHUB_REPO_URL" rel="noopener">GitHub</a></li>
+          <li>
+            <a
+              href="https://github.com/sponsors/openauthcert"
+              rel="noopener"
+              class="oac-footer__sponsor"
+            >Sponsor <span aria-hidden="true">♥</span></a>
+          </li>
         </ul>
       </div>
     </div>
@@ -115,6 +122,9 @@ const year = new Date().getFullYear()
 }
 .oac-footer__col a:hover {
   color: var(--vp-c-brand-1);
+}
+.oac-footer__sponsor span {
+  color: #db61a2; /* GitHub Sponsors pink, works on light + dark bg-soft */
 }
 .oac-footer__home {
   display: inline-flex;

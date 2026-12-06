@@ -116,6 +116,7 @@ export default defineConfig({
           items: [
             { text: 'Badge specification', link: '/docs/spec' },
             { text: 'Review criteria', link: '/docs/review-criteria' },
+            { text: 'Maintainer operations', link: '/docs/operations' },
             { text: 'Governance', link: '/docs/governance' },
           ],
         },

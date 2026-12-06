@@ -14,3 +14,11 @@ website/docs/public/public_key.pem
 website/docs/public/badges/
 website/docs/public/schema/
 packages/core/src/schema-embedded.ts
+
+# Evidence lives ONLY on the evidence-data branch; on main the directory
+# stays empty (also keeps a local `make probe` from dirtying the tree).
+registry/evidence/*
+!registry/evidence/.gitkeep
+
+# Session-local tooling
+.claude/
